@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00a86b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Clipper</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eafff4);--soft:light-dark(#5b6560,#9fbcae);
+--green:#00a86b;--pink:light-dark(#ffd6e0,#4a2430);--line:light-dark(#e3e8e5,#16372a);--card:light-dark(#f6faf8,#0a2219);--bad:#d6334a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;
+ padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+h1,h2,h3{line-height:1.08;margin:0 0 10px}h2{font-size:22px;font-weight:800}
+button,.btn{font:600 16px "Schibsted Grotesk",sans-serif;border:0;border-radius:12px;padding:12px 16px;min-height:44px;cursor:pointer;
+ background:var(--green);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.pink{background:var(--pink);color:var(--ink)}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+input,select,textarea{width:100%;font:16px "Schibsted Grotesk",sans-serif;padding:12px;border-radius:12px;border:1.5px solid var(--line);
+ background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:96px;resize:vertical}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.muted{color:var(--soft);font-size:14px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 14px}
+header .wrap{display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:30px;margin:0;font-weight:800}
+header .who:empty{display:none}header .who{font-size:14px;background:rgba(255,255,255,.18);border-radius:20px;padding:6px 12px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1.5px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{background:none;color:var(--soft);border-radius:0;flex-direction:column;gap:2px;font-size:13px;padding:8px 4px;min-height:58px}
+nav button b{font-size:12px;font-weight:600}nav button.on{color:var(--green)}
+nav button svg{width:22px;height:22px}
+</style>
+<header><div class="wrap"><h1>Clipper</h1><span class="who" id="who"></span></div></header>
+
+<style>
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.band{background:var(--pink);border-radius:16px;padding:16px;margin:14px 0}
+.status{font-size:13px;font-weight:600;padding:4px 10px;border-radius:20px;background:var(--line);white-space:nowrap}
+.s-needs_picks{background:#ffb020;color:#111}.s-done{background:var(--green);color:#fff}.s-failed{background:var(--bad);color:#fff}
+.s-preparing,.s-rendering,.s-queued{background:var(--pink);color:var(--ink)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px;animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.2}}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.chips button{flex:none;background:var(--card);color:var(--ink);border:1.5px solid var(--line);min-height:38px;padding:8px 14px;font-size:14px}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.clip{background:var(--card);border:1.5px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.clip .vid{aspect-ratio:9/16;background:#000;position:relative;display:flex;align-items:center;justify-content:center;max-height:62vh}
+.clip video{width:100%;height:100%;object-fit:contain;background:#000}
+.clip .hook{position:absolute;left:12px;right:12px;top:14%;background:#fff;color:#111;font-weight:800;padding:10px;border-radius:6px;text-align:center;font-size:17px}
+.clip .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.clip .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+.posted{opacity:.55}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+ padding:12px 18px;border-radius:12px;z-index:9;max-width:90vw;font-size:15px}
+.empty{text-align:center;padding:40px 10px;color:var(--soft)}
+code{background:var(--line);padding:2px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+ol{padding-left:20px}ol li{margin:6px 0}
+</style>
+<main class="wrap">
+
+  <!-- Setup -->
+  <section id="v-setup" class="hidden">
+    <div class="band">
+      <h2>Connect Clipper to GitHub</h2>
+      <div>One time on each phone. Ermia makes the key once and can give the same key to Ali.</div>
+    </div>
+    <div class="card">
+      <ol>
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → new fine-grained token</a>.</li>
+        <li>Name it <b>Clipper</b>. Expiration: 1 year.</li>
+        <li>Repository access: <b>Only select repositories</b> → <b>clipper</b>.</li>
+        <li>Permissions → Repository: <b>Actions: Read and write</b> and <b>Contents: Read and write</b>.</li>
+        <li>Generate, copy the key, and paste it below. Treat it like a password.</li>
+      </ol>
+      <label for="s-name">Your name</label>
+      <select id="s-name"><option>Ermia</option><option>Ali</option></select>
+      <label for="s-key">GitHub key</label>
+      <input id="s-key" type="password" autocomplete="off" placeholder="github_pat_...">
+      <label for="s-repo">Repository</label>
+      <input id="s-repo" value="ermiyakhammar/clipper">
+      <p><button id="s-go" style="width:100%">Connect</button></p>
+      <div class="muted">The key stays in this browser only.</div>
+    </div>
+  </section>
+
+  <!-- New -->
+  <section id="v-new" class="hidden">
+    <div class="card">
+      <h2>New clips</h2>
+      <label for="n-links">Video links, one per line</label>
+      <textarea id="n-links" placeholder="https://drive.google.com/file/d/..."></textarea>
+      <div class="muted">Google Drive: share the file as <b>Anyone with the link can view</b>. Direct .mp4 links work too.</div>
+      <label for="n-identity">Account</label><select id="n-identity"></select>
+      <label for="n-campaign">Campaign</label><select id="n-campaign"></select>
+      <label for="n-count">Clips per video</label>
+      <input id="n-count" type="number" min="1" max="12" value="4" inputmode="numeric">
+      <p><button id="n-go" style="width:100%">Make clips</button></p>
+    </div>
+    <div class="band">
+      <b>How it works.</b> GitHub transcribes the video (about 5-20 min). Then you tap <b>Pick with Claude</b> and say “pick clips”.
+      Claude picks the moments and writes the hooks, and GitHub edits the clips (5-15 min). They show up in the Clips tab.
+    </div>
+  </section>
+
+  <!-- Jobs -->
+  <section id="v-jobs" class="hidden">
+    <div class="row" style="justify-content:space-between;margin-top:14px">
+      <h2 style="margin:0">Videos</h2><button class="ghost" id="j-refresh">Refresh</button>
+    </div>
+    <div id="jobs"></div>
+  </section>
+
+  <!-- Clips -->
+  <section id="v-clips" class="hidden">
+    <div class="chips" id="c-filter" style="margin-top:14px"></div>
+    <div class="row" style="margin-bottom:10px"><label class="muted" style="margin:0;font-weight:400"><input type="checkbox" id="c-showposted" style="width:auto;min-height:0"> Show posted</label></div>
+    <div class="clips" id="clips"></div>
+  </section>
+
+  <!-- Settings -->
+  <section id="v-settings" class="hidden">
+    <div class="card">
+      <h2>Accounts</h2>
+      <div id="st-ids"></div>
+      <label for="a-handle">Handle</label><input id="a-handle" placeholder="@newaccount">
+      <label for="a-owner">Who posts on it</label><select id="a-owner"><option>Ermia</option><option>Ali</option></select>
+      <label for="a-accent">Caption highlight colour</label><input id="a-accent" type="color" value="#FFE135" style="padding:4px">
+      <p><button id="a-save">Save account</button></p>
+    </div>
+    <div class="card">
+      <h2>Campaigns</h2>
+      <div id="st-camps"></div>
+      <label for="c-name">Name</label><input id="c-name" placeholder="e.g. Streamer X - Content Rewards">
+      <label for="c-niche">Niche / audience</label><input id="c-niche" placeholder="e.g. Kick stream highlights for gamers 16-25">
+      <label for="c-rules">Rules (Claude follows these)</label><textarea id="c-rules" placeholder="Required tags, banned topics, style..."></textarea>
+      <label for="c-tags">Required hashtags</label><input id="c-tags" placeholder="#ad #creator">
+      <div class="row"><div style="flex:1"><label for="c-min">Min seconds</label><input id="c-min" type="number" value="15"></div>
+        <div style="flex:1"><label for="c-max">Max seconds</label><input id="c-max" type="number" value="55"></div></div>
+      <p><button id="c-save">Save campaign</button></p>
+    </div>
+    <div class="card">
+      <h2>This phone</h2>
+      <div class="muted" id="st-who"></div>
+      <p class="row"><button class="ghost" id="st-out">Disconnect</button>
+      <a class="btn ghost" id="st-gh" target="_blank" rel="noopener">Open repo on GitHub</a></p>
+    </div>
+  </section>
+</main>
+
+<nav id="nav" class="hidden">
+  <button data-v="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><b>New</b></button>
+  <button data-v="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><b>Videos</b></button>
+  <button data-v="clips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 9l3 3-3 3z"/></svg><b>Clips</b></button>
+  <button data-v="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><b>Settings</b></button>
+</nav>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("clipper." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("clipper." + k, JSON.stringify(v)); } catch {} }
+};
+let CFG = store.get("cfg", null);      // {name, key, repo}
+let IDS = [], CAMPS = [], JOBS = [], RUNS = [], timer = null, VIEW = "";
+const blobs = {};                       // clip file -> object URL
+
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+
+// ---------- GitHub API ----------
+async function gh(path, opt = {}) {
+  const r = await fetch(`https://api.github.com/repos/${CFG.repo}/${path}`, {
+    ...opt, headers: { Authorization: `Bearer ${CFG.key}`, Accept: opt.accept || "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28", ...(opt.body ? {"Content-Type": "application/json"} : {}) }, cache: "no-store" });
+  if (r.status === 401) { toast("GitHub key not accepted. Connect again."); show("setup"); throw new Error("401"); }
+  if (!r.ok && r.status !== 404) { const t = await r.text(); throw new Error(`GitHub ${r.status}: ${t.slice(0, 160)}`); }
+  if (r.status === 404) return null;
+  if (opt.raw === "blob") return r.blob();
+  if (opt.raw) return r.text();
+  return r.status === 204 ? {} : r.json();
+}
+const readJSON = async (path, ref = "main") => {
+  const t = await gh(`contents/${path}?ref=${ref}`, { accept: "application/vnd.github.raw", raw: true });
+  try { return t == null ? null : JSON.parse(t); } catch { return null; }
+};
+async function writeJSON(path, data, msg) {
+  const cur = await gh(`contents/${path}?ref=main`);
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 1) + "\n")));
+  return gh(`contents/${path}`, { method: "PUT", body: JSON.stringify({ message: msg, content, branch: "main", ...(cur ? { sha: cur.sha } : {}) }) });
+}
+const dispatch = (wf, inputs) => gh(`actions/workflows/${wf}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs }) });
+
+// ---------- views ----------
+function show(v) {
+  VIEW = v;
+  for (const s of document.querySelectorAll("main > section")) s.classList.add("hidden");
+  $("v-" + v).classList.remove("hidden");
+  $("nav").classList.toggle("hidden", v === "setup");
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.v === v);
+  clearInterval(timer);
+  if (v === "jobs") { loadJobs(); timer = setInterval(loadJobs, 20000); }
+  if (v === "clips") loadClips();
+  if (v === "settings") drawSettings();
+  if (v === "new") fillSelects();
+  store.set("view", v);
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.v);
+
+async function loadConfig() {
+  [IDS, CAMPS] = await Promise.all([readJSON("config/identities.json"), readJSON("config/campaigns.json")]);
+  IDS = IDS || []; CAMPS = CAMPS || [];
+}
+function fillSelects() {
+  const mine = IDS.filter(i => i.owner === CFG.name), rest = IDS.filter(i => i.owner !== CFG.name);
+  $("n-identity").innerHTML = [...mine, ...rest].map(i => `<option value="${esc(i.handle)}">${esc(i.handle)} · ${esc(i.owner || "")}</option>`).join("");
+  $("n-campaign").innerHTML = CAMPS.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+}
+
+// ---------- setup ----------
+$("s-go").onclick = async () => {
+  const key = $("s-key").value.trim(), repo = $("s-repo").value.trim().replace(/^https?:\/\/github.com\//, "").replace(/\/$/, "");
+  if (!key || !repo.includes("/")) return toast("Paste the key and the repo");
+  CFG = { name: $("s-name").value, key, repo };
+  $("s-go").disabled = true;
+  try {
+    const r = await gh("");
+    if (!r) throw new Error("Repo not found. Did you give the key access to it?");
+    store.set("cfg", CFG); await start();
+  } catch (e) { toast(e.message); CFG = null; } finally { $("s-go").disabled = false; }
+};
+
+// ---------- new ----------
+const newId = () => { const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}-${Math.random().toString(16).slice(2, 6)}`; };
+$("n-go").onclick = async () => {
+  const links = $("n-links").value.split(/\s+/).map(s => s.trim()).filter(s => /^https?:\/\//.test(s));
+  if (!links.length) return toast("Paste at least one link");
+  $("n-go").disabled = true;
+  const pending = store.get("pending", []);
+  try {
+    for (const link of links) {
+      const id = newId();
+      await dispatch("1-prepare.yml", { links: link, count: String($("n-count").value || 4), identity: $("n-identity").value,
+        campaign: $("n-campaign").value, job_id: id, user: CFG.name });
+      pending.push({ id, url: link, identity: $("n-identity").value, user: CFG.name, at: Date.now() });
+    }
+    store.set("pending", pending.slice(-40));
+    $("n-links").value = ""; toast(`${links.length} video(s) sent to GitHub`); show("jobs");
+  } catch (e) { toast(e.message); } finally { $("n-go").disabled = false; }
+};
+
+// ---------- jobs ----------
+const LABEL = { queued: "Starting", preparing: "Transcribing", needs_picks: "Waiting for Claude", rendering: "Making clips", done: "Ready", failed: "Failed" };
+async function fetchJobs() {
+  const [dir, runs] = await Promise.all([gh("contents/jobs?ref=main"), gh("actions/runs?per_page=60")]);
+  RUNS = (runs && runs.workflow_runs) || [];
+  const ids = (dir || []).filter(d => d.type === "dir").map(d => d.name).sort().reverse().slice(0, 30);
+  const jobs = await Promise.all(ids.map(async id => {
+    const [j, res] = await Promise.all([readJSON(`jobs/${id}/job.json`), readJSON(`jobs/${id}/result.json`)]);
+    return j ? { ...j, result: res } : null;
+  }));
+  JOBS = jobs.filter(Boolean);
+  // Videos just sent that GitHub hasn't saved yet
+  const known = new Set(JOBS.map(j => j.id));
+  const pending = store.get("pending", []).filter(p => !known.has(p.id) && Date.now() - p.at < 4 * 3600e3);
+  store.set("pending", pending);
+  for (const p of pending) {
+    const run = RUNS.find(r => (r.display_title || "").includes(p.id));
+    const st = run && run.status === "completed" && run.conclusion !== "success" ? "failed" : run && run.status !== "queued" ? "preparing" : "queued";
+    JOBS.unshift({ id: p.id, url: p.url, identity: p.identity, user: p.user, status: st, title: "", run, error: st === "failed" ? "GitHub couldn't start this video." : "" });
+  }
+  for (const j of JOBS) {
+    if (!j.run) j.run = RUNS.find(r => (r.display_title || "").includes(j.id) && (j.status !== "needs_picks" || r.name.startsWith("2")));
+    if (j.status === "needs_picks" && j.run && j.run.name.startsWith("2") && j.run.status !== "completed") j.status = "rendering";
+  }
+  JOBS.sort((a, b) => b.id.localeCompare(a.id));
+  return JOBS;
+}
+async function loadJobs() {
+  try { await fetchJobs(); } catch (e) { $("jobs").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (VIEW !== "jobs") return;
+  $("jobs").innerHTML = JOBS.length ? JOBS.map(jobCard).join("") : `<div class="empty">No videos yet. Add one in New.</div>`;
+}
+function jobCard(j) {
+  const busy = ["queued", "preparing", "rendering"].includes(j.status);
+  const n = j.result ? j.result.clips.length : 0;
+  let act = "";
+  if (j.status === "needs_picks") act = `
+    <div class="band" style="margin:12px 0 0">
+      <b>Claude's turn.</b> Tap below, pick the <b>clipper</b> repo, and send: <code>pick clips</code>
+      <div class="row" style="margin-top:10px">
+        <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener" data-copy="pick clips">Pick with Claude</a>
+        <button class="ghost" data-skip="${esc(j.id)}">Skip, use text score</button>
+      </div></div>`;
+  if (j.status === "done") act = `<p style="margin:12px 0 0"><button data-go="${esc(j.id)}">See ${n} clip${n === 1 ? "" : "s"}</button></p>`;
+  if (j.status === "failed") act = `<div class="muted" style="color:var(--bad);margin-top:8px">${esc(j.error || "Something went wrong.")}</div>
+    ${j.run ? `<p style="margin:8px 0 0"><a class="btn ghost" href="${esc(j.run.html_url)}" target="_blank" rel="noopener">Open GitHub log</a></p>` : ""}`;
+  return `<div class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+      <div><b>${esc(j.title || "New video")}</b>
+        <div class="muted">${esc(j.identity || "")} · ${esc(j.user || "")} · ${esc(j.id)}</div></div>
+      <span class="status s-${esc(j.status)}">${busy ? '<span class="dot"></span>' : ""}${esc(LABEL[j.status] || j.status)}</span>
+    </div>${act}</div>`;
+}
+$("jobs").onclick = async e => {
+  const a = e.target.closest("[data-copy]");
+  if (a) { try { await navigator.clipboard.writeText(a.dataset.copy); toast("Copied “pick clips”. Paste it in Claude"); } catch {} return; }
+  const s = e.target.closest("[data-skip]");
+  if (s) { s.disabled = true; try { await dispatch("2-render.yml", { job: s.dataset.skip, skip_claude: "true" }); toast("Making clips with text score"); setTimeout(loadJobs, 4000); } catch (x) { toast(x.message); } return; }
+  const g = e.target.closest("[data-go]");
+  if (g) { store.set("clipJob", g.dataset.go); show("clips"); }
+};
+$("j-refresh").onclick = loadJobs;
+
+// ---------- clips ----------
+let FILTER = store.get("filter", "mine");
+async function loadClips() {
+  $("clips").innerHTML = `<div class="empty">Loading…</div>`;
+  try { if (!JOBS.length) await fetchJobs(); } catch (e) { $("clips").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const done = JOBS.filter(j => j.status === "done" && j.result);
+  const posted = {};
+  await Promise.all(done.map(async j => { posted[j.id] = (await readJSON(`jobs/${j.id}/posted.json`)) || {}; }));
+  const owner = h => (IDS.find(i => i.handle === h) || {}).owner;
+  const opts = [["mine", "My accounts"], ["all", "Everyone"], ...IDS.map(i => [i.handle, i.handle])];
+  $("c-filter").innerHTML = opts.map(([v, l]) => `<button class="${FILTER === v ? "on" : ""}" data-f="${esc(v)}">${esc(l)}</button>`).join("");
+  const showPosted = $("c-showposted").checked;
+  const cards = [];
+  for (const j of done) {
+    if (FILTER === "mine" && owner(j.identity) !== CFG.name) continue;
+    if (FILTER !== "mine" && FILTER !== "all" && j.identity !== FILTER) continue;
+    for (const c of j.result.clips) {
+      const p = posted[j.id][c.file];
+      if (p && !showPosted) continue;
+      cards.push(clipCard(j, c, p));
+    }
+  }
+  $("clips").innerHTML = cards.join("") || `<div class="empty">No clips here yet.</div>`;
+}
+function clipCard(j, c, p) {
+  const key = `${j.id}/${c.file}`;
+  return `<div class="clip ${p ? "posted" : ""}">
+    <div class="vid" id="v-${esc(key)}">${blobs[key] ? `<video src="${blobs[key]}" controls playsinline></video>` :
+      `<div class="hook">${esc(c.hook)}</div><button class="pink" data-play="${esc(key)}">▶ Load clip</button>`}</div>
+    <div class="body">
+      <b>${esc(c.title)}</b>
+      <div class="muted">${esc(j.identity)} · ${Math.round(c.end - c.start)}s${p ? ` · posted by ${esc(p.by)}` : ""}</div>
+      ${c.hooks && c.hooks.length > 1 ? `<div class="muted">Other hooks: ${c.hooks.slice(1).map(esc).join(" / ")}</div>` : ""}
+      ${c.why ? `<div class="muted">Why: ${esc(c.why)}</div>` : ""}
+      <div class="acts">
+        <button class="ghost" data-dl="${esc(key)}">Download</button>
+        <button class="ghost" data-cap="${esc(key)}">Copy caption</button>
+        <button style="grid-column:1/-1" ${p ? "class='ghost'" : ""} data-post="${esc(key)}">${p ? "Mark not posted" : "Mark posted"}</button>
+      </div>
+    </div></div>`;
+}
+function clipOf(key) { const [id, file] = key.split("/"); const j = JOBS.find(x => x.id === id); return { j, c: j.result.clips.find(c => c.file === file), id, file }; }
+async function getBlob(key) {
+  if (blobs[key]) return blobs[key];
+  const { id, file } = clipOf(key);
+  toast("Loading clip…");
+  const b = await gh(`contents/${id}/${encodeURIComponent(file)}?ref=clips`, { accept: "application/vnd.github.raw", raw: "blob" });
+  if (!b) throw new Error("Clip not found. It may be older than the last 30 videos. Check Releases on GitHub.");
+  return (blobs[key] = URL.createObjectURL(new Blob([b], { type: "video/mp4" })));
+}
+$("clips").onclick = async e => {
+  const t = e.target.closest("button"); if (!t) return;
+  try {
+    if (t.dataset.play) { t.disabled = true; const u = await getBlob(t.dataset.play);
+      $("v-" + t.dataset.play).innerHTML = `<video src="${u}" controls playsinline autoplay></video>`; }
+    if (t.dataset.dl) { t.disabled = true; const u = await getBlob(t.dataset.dl); const a = document.createElement("a");
+      a.href = u; a.download = clipOf(t.dataset.dl).file; document.body.appendChild(a); a.click(); a.remove(); t.disabled = false; }
+    if (t.dataset.cap) { await navigator.clipboard.writeText(clipOf(t.dataset.cap).c.post); toast("Caption copied"); }
+    if (t.dataset.post) {
+      const { id, file } = clipOf(t.dataset.post); t.disabled = true;
+      const cur = (await readJSON(`jobs/${id}/posted.json`)) || {};
+      if (cur[file]) delete cur[file]; else cur[file] = { by: CFG.name, at: new Date().toISOString() };
+      await writeJSON(`jobs/${id}/posted.json`, cur, `Posted: ${id}/${file}`); loadClips();
+    }
+  } catch (x) { toast(x.message); t.disabled = false; }
+};
+$("c-filter").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { FILTER = b.dataset.f; store.set("filter", FILTER); loadClips(); } };
+$("c-showposted").onchange = loadClips;
+
+// ---------- settings ----------
+function drawSettings() {
+  $("st-ids").innerHTML = IDS.map(i => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+    <span><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${esc((i.style || {}).accent || "#FFE135")}"></span> ${esc(i.handle)}</span>
+    <span class="muted">${esc(i.owner || "")}</span></div>`).join("");
+  $("st-camps").innerHTML = CAMPS.map(c => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(c.name)}</b>
+    <div class="muted">${esc(c.niche || "")}</div></div>`).join("");
+  $("st-who").textContent = `Connected as ${CFG.name} to ${CFG.repo}`;
+  $("st-gh").href = `https://github.com/${CFG.repo}`;
+}
+$("a-save").onclick = async () => {
+  const handle = $("a-handle").value.trim(); if (!handle) return toast("Add a handle");
+  const ids = (await readJSON("config/identities.json")) || [];
+  const it = { handle: handle.startsWith("@") ? handle : "@" + handle, owner: $("a-owner").value, style: { accent: $("a-accent").value.toUpperCase() } };
+  const i = ids.findIndex(x => x.handle === it.handle); if (i >= 0) ids[i] = it; else ids.push(it);
+  try { await writeJSON("config/identities.json", ids, `Account ${it.handle}`); IDS = ids; $("a-handle").value = ""; drawSettings(); toast("Saved"); } catch (e) { toast(e.message); }
+};
+$("c-save").onclick = async () => {
+  const name = $("c-name").value.trim(); if (!name) return toast("Add a name");
+  const camps = (await readJSON("config/campaigns.json")) || [];
+  const it = { name, niche: $("c-niche").value.trim(), rules: $("c-rules").value.trim(),
+    required_tags: $("c-tags").value.split(/\s+/).filter(Boolean), min_len: +$("c-min").value || 15, max_len: +$("c-max").value || 55 };
+  const i = camps.findIndex(x => x.name === name); if (i >= 0) camps[i] = it; else camps.push(it);
+  try { await writeJSON("config/campaigns.json", camps, `Campaign ${name}`); CAMPS = camps; drawSettings(); toast("Saved"); } catch (e) { toast(e.message); }
+};
+$("st-out").onclick = () => { store.set("cfg", null); CFG = null; show("setup"); };
+
+// ---------- start ----------
+async function start() {
+  $("who").textContent = CFG.name;
+  try { await loadConfig(); } catch (e) { toast(e.message); }
+  const v = store.get("view", "jobs");
+  show(["new", "jobs", "clips", "settings"].includes(v) ? v : "jobs");
+}
+if (CFG && CFG.key) start(); else show("setup");
+}
+</script>
+</body>
+</html>
