@@ -150,7 +150,7 @@ ol{padding-left:20px}ol li{margin:6px 0}
       <label for="c-rules">Rules (Claude follows these)</label><textarea id="c-rules" placeholder="Required tags, banned topics, style..."></textarea>
       <label for="c-tags">Required hashtags</label><input id="c-tags" placeholder="#ad #creator">
       <div class="row"><div style="flex:1"><label for="c-min">Min seconds</label><input id="c-min" type="number" value="15"></div>
-        <div style="flex:1"><label for="c-max">Max seconds</label><input id="c-max" type="number" value="55"></div></div>
+        <div style="flex:1"><label for="c-max">Max seconds</label><input id="c-max" type="number" value="75"></div></div>
       <p><button id="c-save">Save campaign</button></p>
     </div>
     <div class="card">
@@ -373,6 +373,7 @@ function clipCard(j, c, p) {
       <b>${esc(c.title)}</b>
       <div class="muted">${esc(j.identity)} · ${Math.round(c.end - c.start)}s${p ? ` · posted by ${esc(p.by)}` : ""}</div>
       ${c.hooks && c.hooks.length > 1 ? `<div class="muted">Other hooks: ${c.hooks.slice(1).map(esc).join(" / ")}</div>` : ""}
+      ${c.payoff ? `<div class="muted">Ends on: “${esc(c.payoff)}”</div>` : ""}
       ${c.why ? `<div class="muted">Why: ${esc(c.why)}</div>` : ""}
       <div class="acts">
         <button class="ghost" data-dl="${esc(key)}">Download</button>
@@ -430,7 +431,7 @@ $("c-save").onclick = async () => {
   const name = $("c-name").value.trim(); if (!name) return toast("Add a name");
   const camps = (await readJSON("config/campaigns.json")) || [];
   const it = { name, niche: $("c-niche").value.trim(), rules: $("c-rules").value.trim(),
-    required_tags: $("c-tags").value.split(/\s+/).filter(Boolean), min_len: +$("c-min").value || 15, max_len: +$("c-max").value || 55 };
+    required_tags: $("c-tags").value.split(/\s+/).filter(Boolean), min_len: +$("c-min").value || 15, max_len: +$("c-max").value || 75 };
   const i = camps.findIndex(x => x.name === name); if (i >= 0) camps[i] = it; else camps.push(it);
   try { await writeJSON("config/campaigns.json", camps, `Campaign ${name}`); CAMPS = camps; drawSettings(); toast("Saved"); } catch (e) { toast(e.message); }
 };
