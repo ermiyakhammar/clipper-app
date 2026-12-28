@@ -61,10 +61,15 @@ nav button svg{width:22px;height:22px}
 .clip{background:var(--card);border:1.5px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
 .clip .vid{aspect-ratio:9/16;background:#000;position:relative;display:flex;align-items:center;justify-content:center;max-height:62vh}
 .clip video{width:100%;height:100%;object-fit:contain;background:#000}
-.clip .hook{position:absolute;left:12px;right:12px;top:14%;background:#fff;color:#111;font-weight:800;padding:10px;border-radius:6px;text-align:center;font-size:17px}
+.clip .hook{position:absolute;left:14px;right:14px;top:11%;color:#fff;font-weight:800;text-align:center;font-size:19px;text-transform:uppercase;
+ line-height:1.15;text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000}
 .clip .body{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
 .clip .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
 .posted{opacity:.55}
+.score{flex:none;font-weight:800;font-size:15px;min-width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+ background:conic-gradient(var(--green) calc(var(--s)*1%),var(--line) 0);position:relative}
+.score::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
+.score{isolation:isolate}.score::before{z-index:-1}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);
  padding:12px 18px;border-radius:12px;z-index:9;max-width:90vw;font-size:15px}
 .empty{text-align:center;padding:40px 10px;color:var(--soft)}
@@ -107,13 +112,11 @@ ol{padding-left:20px}ol li{margin:6px 0}
       <div class="muted">Google Drive: share the file as <b>Anyone with the link can view</b>. Direct .mp4 links work too.</div>
       <label for="n-identity">Account</label><select id="n-identity"></select>
       <label for="n-campaign">Campaign</label><select id="n-campaign"></select>
-      <label for="n-count">Clips per video</label>
-      <input id="n-count" type="number" min="1" max="12" value="4" inputmode="numeric">
       <p><button id="n-go" style="width:100%">Make clips</button></p>
     </div>
     <div class="band">
       <b>How it works.</b> GitHub transcribes the video (about 5-20 min). Then you tap <b>Pick with Claude</b> and say “pick clips”.
-      Claude picks the moments and writes the hooks, and GitHub edits the clips (5-15 min). They show up in the Clips tab.
+      Claude reads the whole video, makes a clip of every strong moment and scores each one for virality. GitHub edits them (5-15 min).
     </div>
   </section>
 
@@ -127,6 +130,7 @@ ol{padding-left:20px}ol li{margin:6px 0}
 
   <!-- Clips -->
   <section id="v-clips" class="hidden">
+    <div id="c-only"></div>
     <div class="chips" id="c-filter" style="margin-top:14px"></div>
     <div class="row" style="margin-bottom:10px"><label class="muted" style="margin:0;font-weight:400"><input type="checkbox" id="c-showposted" style="width:auto;min-height:0"> Show posted</label></div>
     <div class="clips" id="clips"></div>
@@ -223,7 +227,7 @@ function show(v) {
   if (v === "new") fillSelects();
   store.set("view", v);
 }
-for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.v);
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => { if (b.dataset.v === "clips") store.set("clipJob", ""); show(b.dataset.v); };
 
 async function loadConfig() {
   [IDS, CAMPS] = await Promise.all([readJSON("config/identities.json"), readJSON("config/campaigns.json")]);
@@ -260,7 +264,7 @@ $("n-go").onclick = async () => {
   try {
     for (const link of links) {
       const id = newId();
-      await dispatch("1-prepare.yml", { links: link, count: String($("n-count").value || 4), identity: $("n-identity").value,
+      await dispatch("1-prepare.yml", { links: link, count: "auto", identity: $("n-identity").value,
         campaign: $("n-campaign").value, job_id: id, user: CFG.name });
       pending.push({ id, url: link, identity: $("n-identity").value, user: CFG.name, at: Date.now() });
     }
@@ -314,7 +318,9 @@ function jobCard(j) {
         <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener" data-copy="pick clips">Pick with Claude</a>
         <button class="ghost" data-skip="${esc(j.id)}">Skip, use text score</button>
       </div></div>`;
-  if (j.status === "done") act = `<p style="margin:12px 0 0"><button data-go="${esc(j.id)}">See ${n} clip${n === 1 ? "" : "s"}</button></p>`;
+  const top = j.result ? Math.max(0, ...j.result.clips.map(c => +c.score || 0)) : 0;
+  if (j.status === "done") act = `<p class="row" style="margin:12px 0 0"><button data-go="${esc(j.id)}">See ${n} clip${n === 1 ? "" : "s"}</button>
+    ${top ? `<span class="muted">best score ${top}</span>` : ""}</p>`;
   if (j.status === "failed") act = `<div class="muted" style="color:var(--bad);margin-top:8px">${esc(j.error || "Something went wrong.")}</div>
     <p class="row" style="margin:8px 0 0">${j.url ? `<button data-retry="${esc(j.id)}">Try again</button>` : ""}
     ${j.run ? `<a class="btn ghost" href="${esc(j.run.html_url)}" target="_blank" rel="noopener">Open GitHub log</a>` : ""}</p>`;
@@ -332,7 +338,7 @@ $("jobs").onclick = async e => {
   if (s) { s.disabled = true; try { await dispatch("2-render.yml", { job: s.dataset.skip, skip_claude: "true" }); toast("Making clips with text score"); setTimeout(loadJobs, 4000); } catch (x) { toast(x.message); } return; }
   const rt = e.target.closest("[data-retry]");
   if (rt) { const j = JOBS.find(x => x.id === rt.dataset.retry); rt.disabled = true;
-    try { await dispatch("1-prepare.yml", { links: j.url, count: String(j.count || 4), identity: j.identity || "", campaign: j.campaign || "", job_id: j.id, user: CFG.name });
+    try { await dispatch("1-prepare.yml", { links: j.url, count: String(j.count || "auto"), identity: j.identity || "", campaign: j.campaign || "", job_id: j.id, user: CFG.name });
       const pend = store.get("pending", []); pend.push({ id: j.id, url: j.url, identity: j.identity, user: CFG.name, at: Date.now() }); store.set("pending", pend);
       toast("Sent to GitHub again"); setTimeout(loadJobs, 5000); } catch (x) { toast(x.message); rt.disabled = false; } return; }
   const g = e.target.closest("[data-go]");
@@ -345,24 +351,31 @@ let FILTER = store.get("filter", "mine");
 async function loadClips() {
   $("clips").innerHTML = `<div class="empty">Loading…</div>`;
   try { if (!JOBS.length) await fetchJobs(); } catch (e) { $("clips").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  const done = JOBS.filter(j => j.status === "done" && j.result);
+  const only = store.get("clipJob", "");
+  const done = JOBS.filter(j => j.status === "done" && j.result && (!only || j.id === only));
   const posted = {};
   await Promise.all(done.map(async j => { posted[j.id] = (await readJSON(`jobs/${j.id}/posted.json`)) || {}; }));
   const owner = h => (IDS.find(i => i.handle === h) || {}).owner;
   const opts = [["mine", "My accounts"], ["all", "Everyone"], ...IDS.map(i => [i.handle, i.handle])];
+  const oj = only && JOBS.find(j => j.id === only);
+  $("c-only").innerHTML = oj ? `<div class="band row" style="justify-content:space-between;margin:14px 0 0">
+    <span><b>${esc(oj.title || oj.id)}</b><br><span class="muted">${oj.result ? oj.result.clips.length : 0} clips, best first</span></span>
+    <button class="ghost" id="c-all">All videos</button></div>` : "";
+  $("c-filter").classList.toggle("hidden", !!oj);
   $("c-filter").innerHTML = opts.map(([v, l]) => `<button class="${FILTER === v ? "on" : ""}" data-f="${esc(v)}">${esc(l)}</button>`).join("");
   const showPosted = $("c-showposted").checked;
   const cards = [];
   for (const j of done) {
-    if (FILTER === "mine" && owner(j.identity) !== CFG.name) continue;
-    if (FILTER !== "mine" && FILTER !== "all" && j.identity !== FILTER) continue;
+    if (!only && FILTER === "mine" && owner(j.identity) !== CFG.name) continue;
+    if (!only && FILTER !== "mine" && FILTER !== "all" && j.identity !== FILTER) continue;
     for (const c of j.result.clips) {
       const p = posted[j.id][c.file];
       if (p && !showPosted) continue;
-      cards.push(clipCard(j, c, p));
+      cards.push([c.score || 0, clipCard(j, c, p)]);
     }
   }
-  $("clips").innerHTML = cards.join("") || `<div class="empty">No clips here yet.</div>`;
+  cards.sort((a, b) => b[0] - a[0]);
+  $("clips").innerHTML = cards.map(c => c[1]).join("") || `<div class="empty">No clips here yet.</div>`;
 }
 function clipCard(j, c, p) {
   const key = `${j.id}/${c.file}`;
@@ -370,7 +383,8 @@ function clipCard(j, c, p) {
     <div class="vid" id="v-${esc(key)}">${blobs[key] ? `<video src="${blobs[key]}" controls playsinline></video>` :
       `<div class="hook">${esc(c.hook)}</div><button class="pink" data-play="${esc(key)}">▶ Load clip</button>`}</div>
     <div class="body">
-      <b>${esc(c.title)}</b>
+      <div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${esc(c.title)}</b>
+        ${c.score != null ? `<span class="score" style="--s:${Math.max(0, Math.min(100, +c.score))}">${esc(c.score)}</span>` : ""}</div>
       <div class="muted">${esc(j.identity)} · ${Math.round(c.end - c.start)}s${p ? ` · posted by ${esc(p.by)}` : ""}</div>
       ${c.hooks && c.hooks.length > 1 ? `<div class="muted">Other hooks: ${c.hooks.slice(1).map(esc).join(" / ")}</div>` : ""}
       ${c.payoff ? `<div class="muted">Ends on: “${esc(c.payoff)}”</div>` : ""}
@@ -407,6 +421,7 @@ $("clips").onclick = async e => {
     }
   } catch (x) { toast(x.message); t.disabled = false; }
 };
+$("c-only").onclick = e => { if (e.target.closest("#c-all")) { store.set("clipJob", ""); loadClips(); } };
 $("c-filter").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { FILTER = b.dataset.f; store.set("filter", FILTER); loadClips(); } };
 $("c-showposted").onchange = loadClips;
 
