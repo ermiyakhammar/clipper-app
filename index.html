@@ -290,6 +290,8 @@ async function fetchJobs() {
     JOBS.unshift({ id: p.id, url: p.url, identity: p.identity, user: p.user, status: st, title: "", run, error: st === "failed" ? "GitHub couldn't start this video." : "" });
   }
   for (const j of JOBS) {
+    const prep = RUNS.find(r => (r.display_title || "") === `Prepare ${j.id}` && r.status !== "completed");
+    if (prep && j.status === "failed") { j.status = "preparing"; j.run = prep; }
     if (!j.run) j.run = RUNS.find(r => (r.display_title || "").includes(j.id) && (j.status !== "needs_picks" || r.name.startsWith("2")));
     if (j.status === "needs_picks" && j.run && j.run.name.startsWith("2") && j.run.status !== "completed") j.status = "rendering";
   }
@@ -314,7 +316,8 @@ function jobCard(j) {
       </div></div>`;
   if (j.status === "done") act = `<p style="margin:12px 0 0"><button data-go="${esc(j.id)}">See ${n} clip${n === 1 ? "" : "s"}</button></p>`;
   if (j.status === "failed") act = `<div class="muted" style="color:var(--bad);margin-top:8px">${esc(j.error || "Something went wrong.")}</div>
-    ${j.run ? `<p style="margin:8px 0 0"><a class="btn ghost" href="${esc(j.run.html_url)}" target="_blank" rel="noopener">Open GitHub log</a></p>` : ""}`;
+    <p class="row" style="margin:8px 0 0">${j.url ? `<button data-retry="${esc(j.id)}">Try again</button>` : ""}
+    ${j.run ? `<a class="btn ghost" href="${esc(j.run.html_url)}" target="_blank" rel="noopener">Open GitHub log</a>` : ""}</p>`;
   return `<div class="card">
     <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
       <div><b>${esc(j.title || "New video")}</b>
@@ -327,6 +330,11 @@ $("jobs").onclick = async e => {
   if (a) { try { await navigator.clipboard.writeText(a.dataset.copy); toast("Copied “pick clips”. Paste it in Claude"); } catch {} return; }
   const s = e.target.closest("[data-skip]");
   if (s) { s.disabled = true; try { await dispatch("2-render.yml", { job: s.dataset.skip, skip_claude: "true" }); toast("Making clips with text score"); setTimeout(loadJobs, 4000); } catch (x) { toast(x.message); } return; }
+  const rt = e.target.closest("[data-retry]");
+  if (rt) { const j = JOBS.find(x => x.id === rt.dataset.retry); rt.disabled = true;
+    try { await dispatch("1-prepare.yml", { links: j.url, count: String(j.count || 4), identity: j.identity || "", campaign: j.campaign || "", job_id: j.id, user: CFG.name });
+      const pend = store.get("pending", []); pend.push({ id: j.id, url: j.url, identity: j.identity, user: CFG.name, at: Date.now() }); store.set("pending", pend);
+      toast("Sent to GitHub again"); setTimeout(loadJobs, 5000); } catch (x) { toast(x.message); rt.disabled = false; } return; }
   const g = e.target.closest("[data-go]");
   if (g) { store.set("clipJob", g.dataset.go); show("clips"); }
 };
