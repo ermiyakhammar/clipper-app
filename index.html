@@ -380,8 +380,8 @@ async function loadClips() {
 function clipCard(j, c, p) {
   const key = `${j.id}/${c.file}`;
   return `<div class="clip ${p ? "posted" : ""}">
-    <div class="vid" id="v-${esc(key)}">${blobs[key] ? `<video src="${blobs[key]}" controls playsinline></video>` :
-      `<div class="hook">${esc(c.hook)}</div><button class="pink" data-play="${esc(key)}">▶ Load clip</button>`}</div>
+    <div class="vid" id="v-${esc(key)}">${blobs[`${j.id}/${c.preview || c.file}`] ? `<video src="${blobs[`${j.id}/${c.preview || c.file}`]}" controls playsinline></video>` :
+      `<div class="hook">${esc(c.hook)}</div><button class="pink" data-play="${esc(key)}">▶ Play preview</button>`}</div>
     <div class="body">
       <div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${esc(c.title)}</b>
         ${c.score != null ? `<span class="score" style="--s:${Math.max(0, Math.min(100, +c.score))}">${esc(c.score)}</span>` : ""}</div>
@@ -390,27 +390,43 @@ function clipCard(j, c, p) {
       ${c.payoff ? `<div class="muted">Ends on: “${esc(c.payoff)}”</div>` : ""}
       ${c.why ? `<div class="muted">Why: ${esc(c.why)}</div>` : ""}
       <div class="acts">
-        <button class="ghost" data-dl="${esc(key)}">Download</button>
+        <button class="ghost" data-dl="${esc(key)}">Download${c.mb ? ` (${esc(c.mb)} MB)` : ""}</button>
         <button class="ghost" data-cap="${esc(key)}">Copy caption</button>
         <button style="grid-column:1/-1" ${p ? "class='ghost'" : ""} data-post="${esc(key)}">${p ? "Mark not posted" : "Mark posted"}</button>
       </div>
     </div></div>`;
 }
 function clipOf(key) { const [id, file] = key.split("/"); const j = JOBS.find(x => x.id === id); return { j, c: j.result.clips.find(c => c.file === file), id, file }; }
-async function getBlob(key) {
-  if (blobs[key]) return blobs[key];
-  const { id, file } = clipOf(key);
-  toast("Loading clip…");
-  const b = await gh(`contents/${id}/${encodeURIComponent(file)}?ref=clips`, { accept: "application/vnd.github.raw", raw: "blob" });
-  if (!b) throw new Error("Clip not found. It may be older than the last 30 videos. Check Releases on GitHub.");
-  return (blobs[key] = URL.createObjectURL(new Blob([b], { type: "video/mp4" })));
+async function getBlob(key, full, btn) {
+  const { id, c } = clipOf(key);
+  const file = full || !c.preview ? c.file : c.preview;
+  const k = id + "/" + file;
+  if (blobs[k]) return blobs[k];
+  const r = await fetch(`https://api.github.com/repos/${CFG.repo}/contents/${id}/${encodeURIComponent(file)}?ref=clips`, {
+    headers: { Authorization: `Bearer ${CFG.key}`, Accept: "application/vnd.github.raw", "X-GitHub-Api-Version": "2022-11-28" }, cache: "no-store" });
+  if (r.status === 404) throw new Error("Clip not found. It may be older than the last 30 videos. Check Releases on GitHub.");
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const total = +r.headers.get("Content-Length") || 0, parts = [];
+  let got = 0;
+  const label = btn ? btn.textContent : "";
+  if (r.body && r.body.getReader) {
+    const rd = r.body.getReader();
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      if (btn) btn.textContent = total ? `Loading ${Math.round(got / total * 100)}% of ${(total / 1e6).toFixed(1)} MB` : `Loading ${(got / 1e6).toFixed(1)} MB`;
+    }
+  } else parts.push(await r.blob());
+  if (btn) btn.textContent = label;
+  return (blobs[k] = URL.createObjectURL(new Blob(parts, { type: "video/mp4" })));
 }
 $("clips").onclick = async e => {
   const t = e.target.closest("button"); if (!t) return;
   try {
-    if (t.dataset.play) { t.disabled = true; const u = await getBlob(t.dataset.play);
+    if (t.dataset.play) { t.disabled = true; const u = await getBlob(t.dataset.play, false, t);
       $("v-" + t.dataset.play).innerHTML = `<video src="${u}" controls playsinline autoplay></video>`; }
-    if (t.dataset.dl) { t.disabled = true; const u = await getBlob(t.dataset.dl); const a = document.createElement("a");
+    if (t.dataset.dl) { t.disabled = true; const u = await getBlob(t.dataset.dl, true, t); const a = document.createElement("a");
       a.href = u; a.download = clipOf(t.dataset.dl).file; document.body.appendChild(a); a.click(); a.remove(); t.disabled = false; }
     if (t.dataset.cap) { await navigator.clipboard.writeText(clipOf(t.dataset.cap).c.post); toast("Caption copied"); }
     if (t.dataset.post) {
